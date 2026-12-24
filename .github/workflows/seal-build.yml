@@ -1,0 +1,93 @@
+# Sealed-libraries build of jsrsasign. Upstream ships no build or test workflow
+# (only CodeQL), so this file is authored from the repo's own Makefile, npm/
+# package and test/ QUnit pages.
+name: seal-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: "Substring of the test/ QUnit page file names to run (empty = full suite)"
+        required: false
+        default: ""
+
+env:
+  NPM_CONFIG_REGISTRY: https://:2024-02-01T22%3A43%3A20.799000Z@time-machines-npm.sealsecurity.io/
+  YUI_SHA256: 0ea140075cc76876137225d94682acdb626f18352fe640120909a0dd281d9c40
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache yuicompressor and npm downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/seal-yui
+            ~/.npm
+          key: seal-jsrsasign-yui-2.4.7-npm-${{ runner.os }}
+
+      - name: Fetch yuicompressor 2.4.7
+        run: |
+          YUI_JAR="$HOME/.cache/seal-yui/yuicompressor-2.4.7.jar"
+          echo "YUI_JAR=$YUI_JAR" >> "$GITHUB_ENV"
+          mkdir -p "$(dirname "$YUI_JAR")"
+          if [ ! -f "$YUI_JAR" ]; then
+            curl -fsSL -o "$YUI_JAR" https://repo1.maven.org/maven2/com/yahoo/platform/yui/yuicompressor/2.4.7/yuicompressor-2.4.7.jar
+          fi
+          echo "$YUI_SHA256  $YUI_JAR" | sha256sum -c -
+
+      # The npm package ships only prebuilt minified bundles, so regenerate the
+      # minified files and the root bundles from ext/ and src/ on every run.
+      - name: Regenerate minified files and bundles from ext/ and src/
+        run: node .github/seal/regen-min.js "$YUI_JAR"
+
+      - name: Build npm/lib/jsrsasign.js (make aaa)
+        working-directory: npm
+        run: make aaa
+
+      - name: Pack
+        working-directory: npm
+        run: |
+          npm i -g npm@9.6.6
+          mkdir -p ../seal-dist
+          npm pack --pack-destination ../seal-dist
+          ls -l ../seal-dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jsrsasign-tgz
+          path: seal-dist/jsrsasign-*.tgz
+          if-no-files-found: error
+
+      - name: Mocha tests (npm/test against the regenerated npm/lib)
+        working-directory: npm
+        run: |
+          npm install --no-save
+          npx mocha --reporter spec
+
+      - name: Install QUnit page runner (puppeteer-core)
+        run: npm install --prefix "$RUNNER_TEMP/qunit" puppeteer-core@21
+
+      - name: QUnit browser tests (test/*.html)
+        env:
+          NODE_PATH: ${{ runner.temp }}/qunit/node_modules
+          TEST_FILTER: ${{ inputs.test-filter }}
+        run: node .github/seal/run-qunit.js /usr/bin/google-chrome "$TEST_FILTER"
+
+      - name: Skipped-test report
+        run: |
+          echo "Skipped QUnit tests/assertions (source-level SEAL-SKIP markers):"
+          grep -n "SEAL-SKIP" test/*.html | sed -E 's#^([^:]+):([0-9]+):/\* SEAL-SKIP: (.*) \*/ if \(false\) (test\("[^"]*"|deepEqual|equal).*#SKIPPED \1:\2 \4 -- \3#'

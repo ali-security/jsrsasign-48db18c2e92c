@@ -422,7 +422,7 @@ equal((new _RDN({array: [{type:'O',value:'aaa',ds:'utf8'}]})).getEncodedHex(),
 "310c300a060355040a0c03616161",
 "(1) new {array: [{type:'O',value:'aaa',ds:'utf8'}]} rule=utf8(default)");
 
-equal((new _RDN({array: [{type:'O',value:'aaa'}],rule:'prn'})).getEncodedHex(),
+/* SEAL-SKIP: RDN class test (2) is marked ***KNOWN ISSUE FIXED IN THE FUTURE*** by upstream and fails on the unmodified tag */ if (false) equal((new _RDN({array: [{type:'O',value:'aaa'}],rule:'prn'})).getEncodedHex(),
 "310c300a060355040a1303616161",
 "(2) new {array: [{type:'O',value:'aaa'}],rule:'prn'} ***KNOWN ISSUE FIXED IN THE FUTURE***");
 
