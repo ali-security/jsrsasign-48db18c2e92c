@@ -242,6 +242,61 @@ test("KEYUTIL.getKey(D1CERTHEX, null, x509pub) d1.self.cer.der", function() {
   equal(y.compareTo(key.y), 0, "Y not null");
 });
 
+// DSA private key with g=1 and y=1: v = ((g^u1 y^u2) mod p) mod q is
+// always 1, so a signature (r=1, s=1) would verify for any message.
+var hForgedP5Prv = KJUR.asn1.ASN1Util.jsonToASN1HEX({
+  "seq": [{"int": 0},
+          {"int": {"bigint": p}},
+          {"int": {"bigint": q}},
+          {"int": 1},
+          {"int": 1},
+          {"int": {"bigint": x}}]
+});
+var hForgedSig = "3006020101020101";
+
+var _tryForgedDSAKey = function(fGetKey) {
+  var sHashHex = KJUR.crypto.Util.hashString("forged message", "sha1");
+  var result = { rejected: false, forged: false };
+  try {
+    var key = fGetKey();
+    result.forged = key.verifyWithMessageHash(sHashHex, hForgedSig);
+  } catch (ex) {
+    result.rejected = true;
+  }
+  return result;
+};
+
+test("KEYUTIL.getKey(pkcs5prv) rejects DSA private key with g=1 and y=1", function() {
+  var result = _tryForgedDSAKey(function() {
+    return KEYUTIL.getKey(hForgedP5Prv, null, "pkcs5prv");
+  });
+  ok(result.rejected, "key with g=1 and y=1 rejected");
+  equal(result.forged, false, "forged signature (r=1, s=1) not accepted");
+});
+
+test("KEYUTIL.getKey(PKCS#5 PEM) rejects DSA private key with g=1 and y=1", function() {
+  var result = _tryForgedDSAKey(function() {
+    return KEYUTIL.getKey(hextopem(hForgedP5Prv, "DSA PRIVATE KEY"));
+  });
+  ok(result.rejected, "key with g=1 and y=1 rejected");
+  equal(result.forged, false, "forged signature (r=1, s=1) not accepted");
+});
+
+test("KEYUTIL.getKey({p,q,g,y,x}) rejects DSA private key with g=1 and y=1", function() {
+  var result = _tryForgedDSAKey(function() {
+    return KEYUTIL.getKey({p: p, q: q, g: BigInteger.ONE, y: BigInteger.ONE, x: x});
+  });
+  ok(result.rejected, "key with g=1 and y=1 rejected");
+  equal(result.forged, false, "forged signature (r=1, s=1) not accepted");
+});
+
+test("KEYUTIL.getKey({p,q,g,y,x}) accepts valid DSA private key", function() {
+  var key = KEYUTIL.getKey({p: p, q: q, g: g, y: y, x: x});
+  equal(key.isPrivate, true, "isPrivate");
+  equal(y.compareTo(key.y), 0, "Y");
+  equal(x.compareTo(key.x), 0, "X");
+});
+
 });
 -->
 </script>

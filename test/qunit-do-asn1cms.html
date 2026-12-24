@@ -1131,6 +1131,27 @@ test("CMSUtil.verifySignedData", function() {
   //deepEqual(result, "", "result");
 });
 
+test("CMSUtil.verifySignedData empty signerInfos is not valid", function() {
+  // SignedData with eContent "abc", no certificates and empty signerInfos
+  var hCMS = "302a06092a864886f70d010702a01d301b0201013100301206092a864886f70d010701a00504036162633100";
+  var result = KJUR.asn1.cms.CMSUtil.verifySignedData({cms: hCMS});
+  equal(result.parse.cmsType, "signedData", "cmsType");
+  equal(result.parse.econtent, "616263", "econtent");
+  equal(result.parse.signerinfosIdx, 84, "signerinfosIdx");
+  equal(result.parse.signerInfos.length, 0, "no signerInfo");
+  equal(result.isValid, false, "isValid");
+});
+
+test("CMSUtil.verifySignedData without signerInfos is not valid", function() {
+  // SignedData with eContent "abc" and signerInfos omitted
+  var hCMS = "302806092a864886f70d010702a01b30190201013100301206092a864886f70d010701a0050403616263";
+  var result = KJUR.asn1.cms.CMSUtil.verifySignedData({cms: hCMS});
+  equal(result.parse.cmsType, "signedData", "cmsType");
+  equal(result.parse.econtent, "616263", "econtent");
+  equal(result.parse.signerInfos.length, 0, "no signerInfo");
+  equal(result.isValid, false, "isValid");
+});
+
 test("CMSParser.getAttribute signingCertificate", function() {
 var parser = new KJUR.asn1.cms.CMSParser();
 

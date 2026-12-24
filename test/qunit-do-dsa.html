@@ -141,6 +141,99 @@ test("setPublicHex rejects invalid domain parameter g=1", function() {
   ok(f, "invalid dsa public key rejected");
 });
 
+test("setPrivate rejects g=1 and y=1 key (universal signature forgery)", function() {
+  // with g=1 and y=1, v = ((g^u1 y^u2) mod p) mod q is always 1,
+  // so a signature (r=1, s=1) would verify for any message.
+  var sHashHex = KJUR.crypto.Util.hashString("forged message", "sha1");
+  var hForgedSig = "3006020101020101";
+  var dsa = new KJUR.crypto.DSA();
+  var rejected = false, forged = false;
+  try {
+    dsa.setPrivate(p, q, BigInteger.ONE, BigInteger.ONE, x);
+    forged = dsa.verifyWithMessageHash(sHashHex, hForgedSig);
+  } catch (ex) {
+    rejected = true;
+  }
+  ok(rejected, "DSA private key with g=1 and y=1 rejected");
+  equal(forged, false, "forged signature (r=1, s=1) not accepted");
+});
+
+test("setPrivate rejects invalid domain parameter g=1", function() {
+  var dsa = new KJUR.crypto.DSA();
+  var f = false;
+  try {
+    dsa.setPrivate(p, q, BigInteger.ONE, y, x);
+  } catch (ex) {
+    f = true;
+  }
+  ok(f, "g=1 rejected");
+});
+
+test("setPrivate rejects invalid domain parameter g=1 without y", function() {
+  var dsa = new KJUR.crypto.DSA();
+  var f = false;
+  try {
+    dsa.setPrivate(p, q, BigInteger.ONE, null, x);
+  } catch (ex) {
+    f = true;
+  }
+  ok(f, "g=1 rejected even if y is null");
+});
+
+test("setPrivate rejects invalid public key y=1", function() {
+  // with y=1, (r = (g^z mod p) mod q, s=1) would verify for any message.
+  var sHashHex = KJUR.crypto.Util.hashString("forged message", "sha1");
+  var z = new BigInteger(sHashHex.substr(0, q.bitLength() / 4), 16);
+  var r = g.modPow(z, p).mod(q);
+  var hForgedSig = KJUR.asn1.ASN1Util.jsonToASN1HEX({
+    "seq": [{"int": {"bigint": r}}, {"int": {"bigint": BigInteger.ONE}}]
+  });
+  var dsa = new KJUR.crypto.DSA();
+  var rejected = false, forged = false;
+  try {
+    dsa.setPrivate(p, q, g, BigInteger.ONE, x);
+    forged = dsa.verifyWithMessageHash(sHashHex, hForgedSig);
+  } catch (ex) {
+    rejected = true;
+  }
+  ok(rejected, "y=1 rejected");
+  equal(forged, false, "forged signature (r=(g^z mod p) mod q, s=1) not accepted");
+});
+
+test("setPrivate rejects invalid public key y=p", function() {
+  var dsa = new KJUR.crypto.DSA();
+  var f = false;
+  try {
+    dsa.setPrivate(p, q, g, p, x);
+  } catch (ex) {
+    f = true;
+  }
+  ok(f, "y=p rejected");
+});
+
+test("setPrivateHex rejects g=1 and y=1 key", function() {
+  var dsa = new KJUR.crypto.DSA();
+  var f = false;
+  try {
+    dsa.setPrivateHex(p.toString(16), q.toString(16), "01", "01", x.toString(16));
+  } catch (ex) {
+    f = true;
+  }
+  ok(f, "g=1 and y=1 rejected");
+});
+
+test("setPrivate accepts valid key with and without y", function() {
+  var dsa1 = new KJUR.crypto.DSA();
+  dsa1.setPrivate(p, q, g, y, x);
+  equal(dsa1.isPrivate, true, "isPrivate with y");
+  equal(y.compareTo(dsa1.y), 0, "Y");
+
+  var dsa2 = new KJUR.crypto.DSA();
+  dsa2.setPrivate(p, q, g, null, x);
+  equal(dsa2.isPrivate, true, "isPrivate without y");
+  equal(dsa2.y, null, "Y null");
+});
+
 test("signWithMessageHash retries when s is zero", function() {
   var pSmall = new BigInteger("17", 16);
   var qSmall = new BigInteger("0b", 16);
